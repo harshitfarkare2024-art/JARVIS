@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>J.A.R.V.I.S.</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid:auto 1fr auto/250px 1fr 250px;gap:12px;padding:12px;background:#030B16;color:#E4F7FF;font:14px Consolas,monospace}
+header,footer{grid-column:1/-1;display:flex;gap:8px;align-items:center}h1{margin:0;color:#00F0FF;letter-spacing:8px;font-size:22px;flex:1}
+section{background:#071625;border:1px solid #0077FF;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);padding:14px;display:flex;flex-direction:column;gap:8px;min-height:0}
+input,select,button{background:#030B16;color:#E4F7FF;border:1px solid #00F0FF;padding:8px;font:inherit}button{cursor:pointer}button:hover{background:#0077FF}
+progress{width:100%;accent-color:#00F0FF}canvas{width:100%;flex:1;min-height:0;object-fit:contain}#log{height:35%;overflow:auto;white-space:pre-wrap}#q{flex:1}
+</style>
+<header><h1>J.A.R.V.I.S.</h1><span id="link">Connecting…</span></header>
+<section><b>SYSTEM VITALS</b><span id="cpuT">CPU</span><progress id="cpu" max="100"></progress><span id="ramT">RAM</span><progress id="ram" max="100"></progress><span id="bat"></span><b>MIC LEVEL</b><progress id="mic" max="0.2" value="0"></progress></section>
+<section><canvas id="globe" width="600" height="420"></canvas><b id="st">IDLE</b><div id="log"></div></section>
+<section><b id="clock"></b><b>AI MODEL</b><select id="models" onchange="run(()=>pywebview.api.set_model(this.value))"></select><input id="new" placeholder="model to download"><button onclick="run(()=>pywebview.api.pull($('new').value))">Download model</button><button id="vb" onclick="pywebview.api.toggle_voice().then(v=>this.textContent='Voice: '+(v?'on':'off'))">Voice on/off</button></section>
+<footer><input id="q" placeholder="Ask or command: open notepad, volume up, remember that…"><button onclick="send()">Send</button><button onclick="talk()">🎙 Talk</button><button onclick="pywebview.api.stop()">Stop</button></footer>
+<script>
+const $=id=>document.getElementById(id);let mode='IDLE',amp=0,out;
+function add(t){const d=document.createElement('div');d.textContent=t;$('log').append(d);$('log').scrollTop=1e9;return d}
+function token(t){if(!out)out=add('JARVIS: ');out.textContent+=t;$('log').scrollTop=1e9}
+function state(s){mode=s;$('st').textContent=s}
+function level(v){amp=v;$('mic').value=v}
+function send(text){const t=text||$('q').value.trim();if(!t||mode!=='IDLE')return;$('q').value='';add('YOU: '+t);out=null;pywebview.api.ask(t)}
+async function talk(){if(mode!=='IDLE')return;const t=await pywebview.api.listen();if(t)send(t)}
+async function run(f){add(await f())}
+$('q').onkeydown=e=>{if(e.key==='Enter')send()};
+async function poll(){const s=await pywebview.api.status();for(const k of ['cpu','ram']){$(k).value=s[k];$(k+'T').textContent=k.toUpperCase()+' '+s[k]+'%'}
+$('bat').textContent=s.battery==null?'':'Battery '+Math.round(s.battery)+'%';$('link').textContent=s.models?'OLLAMA ONLINE':'OLLAMA OFFLINE: install and start Ollama';
+if(s.models&&document.activeElement!==$('models')){$('models').replaceChildren(...[...new Set([s.model,...s.models])].map(m=>new Option(m+(s.models.includes(m)?'':' (not installed)'),m,false,m===s.model)))}
+$('vb').textContent='Voice: '+(s.voice?'on':'off');$('clock').textContent=new Date().toLocaleString();setTimeout(poll,1000)}
+addEventListener('pywebviewready',poll);
+const c=$('globe').getContext('2d'),pts=Array.from({length:700},(_,i)=>{const y=1-2*(i+.5)/700,r=Math.sqrt(1-y*y),a=i*2.39996;return[r*Math.cos(a),y,r*Math.sin(a)]});let rot=0;
+(function draw(){rot+=mode==='THINKING'?.03:.005;c.clearRect(0,0,600,420);c.fillStyle=c.strokeStyle='#00F0FF';
+for(const[x,y,z]of pts){const X=x*Math.cos(rot)-z*Math.sin(rot),Z=x*Math.sin(rot)+z*Math.cos(rot);c.globalAlpha=.2+(Z+1)*.4;c.fillRect(300+X*150,210+y*150,2,2)}
+c.globalAlpha=.6;for(let i=0;i<3;i++){c.beginPath();c.arc(300,210,170+i*14+amp*300,rot*(i+1),rot*(i+1)+4);c.stroke()}requestAnimationFrame(draw)})();
+</script>
